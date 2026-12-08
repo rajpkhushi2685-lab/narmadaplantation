@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Narmada - Riverbank Plantation Tracker</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f8fb;color:#1a1a1a;line-height:1.4}
+header{background:#0369a1;color:#fff;padding:16px 20px}header h1{margin:0;font-size:1.4rem}header p{margin:4px 0 0;font-size:.9rem;opacity:.9}
+main{max-width:880px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.note{font-size:.85rem;background:#fff8e1;border-left:4px solid #f0b400;padding:8px 12px;border-radius:4px}
+button{background:#0369a1;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:.95rem;margin:0 6px 6px 0}
+button.alt{background:#6b7280}button.del{background:#b91c1c;padding:4px 8px}
+label{display:block;margin:10px 0 4px;font-size:.9rem}
+input,select{width:100%;padding:6px;font-size:.95rem;border:1px solid #cbd5e1;border-radius:4px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border-bottom:1px solid #eee;padding:6px;text-align:left}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1 1 150px}
+</style>
+</head>
+<body>
+<header>
+<h1>Riverbank Plantation Tracker</h1>
+<p>Project Narmada - log trees planted along a bank and check how many are still alive</p>
+</header>
+<main>
+<div class="card note"><strong>Do not enter names, phone numbers or addresses.</strong> Entries are stored only in this browser on this device. Use the sample button to see how it works; sample rows are marked SAMPLE.</div>
+
+<div class="card">
+<h3>Add a planting</h3>
+<div class="row">
+<div><label for="site">Site (bank or ghat name)</label><input id="site" type="text" maxlength="40"></div>
+<div><label for="sp">Species (local name)</label><input id="sp" type="text" maxlength="40"></div>
+<div><label for="date">Planting date</label><input id="date" type="date"></div>
+</div>
+<div class="row">
+<div><label for="n">Number planted</label><input id="n" type="number" min="1" step="1" value="10"></div>
+<div><label for="alive">Number still alive (follow-up)</label><input id="alive" type="number" min="0" step="1" value="0"></div>
+</div>
+<p>
+<button onclick="addEntry()">Save planting</button>
+<button class="alt" onclick="loadSample()">Load sample rows</button>
+<button class="alt" onclick="clearAll()">Clear all</button>
+</p>
+<p id="msg" aria-live="polite"></p>
+</div>
+
+<div class="card">
+<h3>Summary by site</h3>
+<table><thead><tr><th>Site</th><th>Planted</th><th>Alive</th><th>Survival</th></tr></thead><tbody id="sum"></tbody></table>
+</div>
+
+<div class="card">
+<h3>All entries</h3>
+<table><thead><tr><th>Date</th><th>Site</th><th>Species</th><th>Planted</th><th>Alive</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'narmada-plantation-log';
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
+function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function addEntry() {
+  const e = {
+    id: Date.now(), site: $('site').value.trim(), sp: $('sp').value.trim(), date: $('date').value,
+    n: parseInt($('n').value, 10) || 0, alive: parseInt($('alive').value, 10) || 0
+  };
+  if (!e.site || !e.date) { $('msg').textContent = 'Please enter a site and a date.'; return; }
+  if (e.alive > e.n) { $('msg').textContent = 'Alive cannot be more than planted.'; return; }
+  const list = load(); list.push(e); save(list);
+  $('msg').textContent = 'Saved.';
+  render();
+}
+function loadSample() {
+  const list = load();
+  list.push(
+    { id: Date.now() + 1, site: 'Ghat 2 (SAMPLE)', sp: 'Neem (SAMPLE)', date: '2026-07-10', n: 40, alive: 31 },
+    { id: Date.now() + 2, site: 'Ghat 2 (SAMPLE)', sp: 'Peepal (SAMPLE)', date: '2026-07-12', n: 25, alive: 22 },
+    { id: Date.now() + 3, site: 'Upstream bank (SAMPLE)', sp: 'Arjun (SAMPLE)', date: '2026-08-02', n: 30, alive: 12 }
+  );
+  save(list); render();
+  $('msg').textContent = 'Sample rows added and marked SAMPLE.';
+}
+function removeEntry(id) { save(load().filter(e => e.id !== id)); render(); }
+function clearAll() { if (confirm('Delete all entries saved in this browser?')) { save([]); render(); } }
+function render() {
+  const list = load();
+  const bySite = {};
+  list.forEach(e => {
+    bySite[e.site] = bySite[e.site] || { n: 0, alive: 0 };
+    bySite[e.site].n += e.n; bySite[e.site].alive += e.alive;
+  });
+  $('sum').innerHTML = Object.keys(bySite).map(s => {
+    const t = bySite[s], pct = t.n ? Math.round(t.alive / t.n * 100) : 0;
+    return '<tr><td>' + esc(s) + '</td><td>' + t.n + '</td><td>' + t.alive + '</td><td>' + pct + '%</td></tr>';
+  }).join('') || '<tr><td colspan="4">No plantings yet.</td></tr>';
+  $('rows').innerHTML = list.map(e => '<tr><td>' + esc(e.date) + '</td><td>' + esc(e.site) + '</td><td>' + esc(e.sp) +
+    '</td><td>' + e.n + '</td><td>' + e.alive + '</td><td><button class="del" onclick="removeEntry(' + e.id + ')">Delete</button></td></tr>').join('');
+}
+render();
+</script>
+</body>
+</html>
